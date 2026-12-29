@@ -12,6 +12,15 @@ import pytest
 
 from zotero_research import browser_install
 
+# Keep the expected development, Chrome and Edge identities independent of
+# the code that generates the native messaging manifests.
+EXPECTED_EXTENSION_IDS = (
+    "cpgcpmojhaijmklipejgccbaiflnjegl",
+    "kicpmaiahhhhnebkneanhnfhfagnbgil",
+    "ljjlhhokbinopdkjeioeodejpmhibdbg",
+)
+EXPECTED_ORIGINS = [f"chrome-extension://{ident}/" for ident in EXPECTED_EXTENSION_IDS]
+
 
 @pytest.fixture
 def bundle(tmp_path, monkeypatch):
@@ -65,7 +74,7 @@ def test_mac_export_is_a_real_stable_folder_with_same_identity(
     for path in browser_install.mac_manifest_paths():
         host = json.loads(path.read_text())
         assert host["path"] == str(root / "browser-host")
-        assert host["allowed_origins"] == browser_install.allowed_origins(key)
+        assert host["allowed_origins"] == EXPECTED_ORIGINS
     assert not list(destination.parent.glob(".browser-extension-*"))
 
 
@@ -267,11 +276,8 @@ def test_windows_exports_visible_folder_and_registers_bundled_host(
     else:
         assert not destination.exists()
     native = json.loads((root / "browser-native-host.json").read_text())
-    key = json.loads((root / "browser-extension/manifest.json").read_text())["key"]
-    assert native["allowed_origins"] == browser_install.allowed_origins(key)
-    assert json.loads((root / "browser-native-host.json").read_text())["path"] == str(
-        root / "BrowserHost.exe"
-    )
+    assert native["allowed_origins"] == EXPECTED_ORIGINS
+    assert native["path"] == str(root / "BrowserHost.exe")
 
 
 def test_first_publish_failure_restores_preexisting_empty_directory(
@@ -320,24 +326,28 @@ def test_store_setup_preserves_existing_development_folder(bundle):
     before = snapshot(destination)
     result = browser_install.install(root, export_extension=False)
     assert result["store_ready"] is True and result["extension_path"] is None
+    assert result["extension_id"] == EXPECTED_EXTENSION_IDS[0]
     assert snapshot(destination) == before
     for path in browser_install.mac_manifest_paths():
-        value = json.loads(path.read_text())
-        assert value["allowed_origins"] == [
-            "chrome-extension://" + result["extension_id"] + "/",
-            "chrome-extension://kicpmaiahhhhnebkneanhnfhfagnbgil/",
-            "chrome-extension://ljjlhhokbinopdkjeioeodejpmhibdbg/",
-        ]
+        assert json.loads(path.read_text())["allowed_origins"] == EXPECTED_ORIGINS
 
 
-@pytest.mark.parametrize(
-    "ident",
-    [
-        "cpgcpmojhaijmklipejgccbaiflnjegl",
-        "kicpmaiahhhhnebkneanhnfhfagnbgil",
-        "ljjlhhokbinopdkjeioeodejpmhibdbg",
-    ],
-)
+def test_linux_store_registration_uses_xdg_config(bundle, monkeypatch, tmp_path):
+    root, destination = bundle
+    config = tmp_path / "browser config"
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
+    result = browser_install.install(root, export_extension=False)
+    assert result["store_ready"] is True
+    assert not destination.exists()
+    for browser in ("google-chrome", "chromium", "microsoft-edge"):
+        folder = config / browser / "NativeMessagingHosts"
+        native = json.loads((folder / f"{browser_install.HOST}.json").read_text())
+        assert native["path"] == str(root / "browser-host")
+        assert native["allowed_origins"] == EXPECTED_ORIGINS
+
+
+@pytest.mark.parametrize("ident", EXPECTED_EXTENSION_IDS)
 def test_mac_host_accepts_exact_identities_only(bundle, monkeypatch, ident):
     from zotero_research import browser_host, mac_browser_host
 
