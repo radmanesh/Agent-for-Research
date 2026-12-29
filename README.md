@@ -145,7 +145,7 @@ Click the folder at the lower left of the chat box to choose a search scope. If 
 | Current collection (including subcollections) | The selected collection and its subcollections |
 
 1. **Know the wording?** Search the indexed text by keyword, then open a citation to check its context.
-2. **Remember the idea?** Under **Settings → Agent for Research → Document processing**, configure and start **Literature embeddings** to find passages with similar meanings. **Literature retrieval and reranking** can move the most relevant passages to the top.
+2. **Remember the idea?** Under **Settings → Agent for Research → Document processing**, configure and start **Literature embeddings** to find passages with similar meanings. **Literature retrieval and reranking** can move the most relevant passages to the top. [Set up local Qwen retrieval on Apple Silicon](docs/MODEL_SETUP.md#local-qwen-retrieval-on-apple-silicon).
 
 If the title appears without supporting text, check that the PDF is available locally and indexing has finished. For scanned pages, see [Read scanned PDFs](#read-scanned-pdfs).
 
