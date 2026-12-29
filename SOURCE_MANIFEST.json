@@ -44,8 +44,8 @@
       "sha256": "f57ed64ca7f5791c8950ab119dc36db52dcb663d25121847d81d2a87c598b468"
     },
     "README.md": {
-      "bytes": 18628,
-      "sha256": "a870a26ffbe4dc1bb77671c86993d586dc250c0a4b911362cf499fca79219db3"
+      "bytes": 18735,
+      "sha256": "faad3f39101a3b8d65ce4a7847b03c795041fe692e098eaee6025dd6d94f6d48"
     },
     "README.zh-CN.md": {
       "bytes": 17947,
@@ -816,8 +816,8 @@
       "sha256": "3e5508e6236191b33471ee673681cde6b52f12c8b8cf2897d74ac9603ff7a4e7"
     },
     "docs/MODEL_SETUP.md": {
-      "bytes": 1359,
-      "sha256": "702111de0c71e91a7efe13ebdda174e2d6e4f5786453f210a4c15a87148bc25e"
+      "bytes": 3563,
+      "sha256": "5fe94651cd5fadbe71ccd4b645771173f03311aab1d89b8ec0fcc3dc4e6aedaf"
     },
     "docs/OCR_INDEX_RECOVERY.md": {
       "bytes": 6747,
@@ -5376,8 +5376,8 @@
       "sha256": "6604366da5cd47ebc9a536a1092d2f764aebec3fa2f3192f92bb4738f27b722d"
     },
     "tests/test_browser_extension_export.py": {
-      "bytes": 13583,
-      "sha256": "a6cace71dd69b82f5fcf040c5c4d59451e32261ca1b355dd5fa96c632f43af04"
+      "bytes": 13645,
+      "sha256": "2620be4333c7f429bedff706af46b400a8dfc40f769d0802cd5be572f6e0f98a"
     },
     "tests/test_browser_fulltext.py": {
       "bytes": 33885,

@@ -347,6 +347,8 @@ def test_mac_host_accepts_exact_identities_only(bundle, monkeypatch, ident):
     monkeypatch.setattr(browser_host, "main", lambda: calls.append("connected"))
     origin = "chrome-extension://" + ident + "/"
     for candidate in (
+        origin.rstrip("/"),
+        "https://" + ident + "/",
         origin + "extra",
         origin.replace("chrome-", ""),
         origin.upper(),
