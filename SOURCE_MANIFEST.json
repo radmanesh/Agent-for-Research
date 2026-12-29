@@ -892,8 +892,8 @@
       "sha256": "752b22f1b1607ec20c96d4604ab550408036ea12a0cb864d6bf80dfd614a3960"
     },
     "docs/browser-search.md": {
-      "bytes": 7512,
-      "sha256": "4088758c8202136bc3ed7188c300fa2a0740e4e21e8f508b83dc00e39de468a5"
+      "bytes": 8569,
+      "sha256": "07d2e92b8d175e120f25b4c2dd3fb321ba32f27d8ef6dbef5fac8ba02ec996ff"
     },
     "docs/licenses-macos/Deprecated-3.0.1/licenses/LICENSE.md": {
       "bytes": 1082,
@@ -5376,8 +5376,8 @@
       "sha256": "6604366da5cd47ebc9a536a1092d2f764aebec3fa2f3192f92bb4738f27b722d"
     },
     "tests/test_browser_extension_export.py": {
-      "bytes": 13645,
-      "sha256": "2620be4333c7f429bedff706af46b400a8dfc40f769d0802cd5be572f6e0f98a"
+      "bytes": 14277,
+      "sha256": "79203c7f1c03b926dcc303b4d963fe8ad06ca13e947ab5f234f90a02426597bc"
     },
     "tests/test_browser_fulltext.py": {
       "bytes": 33885,

@@ -21,6 +21,22 @@ When an update adds required permissions, Chrome or Edge may disable the extensi
 
 Set up each browser once. Store-installed extensions update through their respective stores; publishing changes to the repository or updating the Zotero plugin does not update the browser extension. New tabs and browser/backend restarts reuse existing authorization. A manual disconnect persists until you reconnect.
 
+## Check the browser connection with a public abstract
+
+To test Chrome or Edge without a journal subscription, turn off TinyFish temporarily and enable the globe in an API chat. Try this prompt:
+
+> Use the connected browser to open https://arxiv.org/abs/1706.03762. Give the title and summarize only the abstract. Include the source URL.
+
+Check the research log for the arXiv page. The title should be *Attention Is All You Need*. A correct title alone does not confirm browser access. Restore your previous TinyFish setting after the test.
+
+### 用公开摘要检查浏览器连接
+
+无需期刊订阅即可测试 Chrome 或 Edge。暂时关闭 TinyFish，在 API 会话中打开地球图标，然后提问：
+
+> 请用已连接的浏览器打开 https://arxiv.org/abs/1706.03762，给出论文标题，仅概括摘要，并附上来源链接。
+
+在研究日志中确认浏览器打开了该 arXiv 页面。论文标题应为 *Attention Is All You Need*。仅凭标题正确无法确认浏览器已连接。测试后请恢复原来的 TinyFish 设置。
+
 ## Search and read
 
 In an API chat, click the **globe** next to the screenshot button to allow web search for that conversation. New conversations start with web search off. If the globe is dimmed, click it to open **Web search** settings. After connecting a browser, return to the chat and check the globe's tooltip.
