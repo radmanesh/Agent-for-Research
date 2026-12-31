@@ -1,0 +1,69 @@
+graph LR
+  dom_agent["Research agent core"]
+  dom_catalogue["Source catalogue and staged indexing"]
+  dom_clients["External agent clients"]
+  dom_corpus["Vector and metadata corpus"]
+  dom_legacy["Standalone legacy engine"]
+  dom_ocr["OCR enhancement (optional)"]
+  dom_online["Online search and browser bridge"]
+  dom_parsing["PDF parsing and chunking"]
+  dom_plugin["Zotero plugin UI"]
+  dom_service["Local service and profile runtime"]
+  dom_tools["Tool contract, MCP and CLI"]
+  ds_OS_keychain[("OS keychain")]
+  ds_Zotero_library_database[("Zotero library database")]
+  ds_Zotero_prefs_extensions_zra__[("Zotero prefs extensions.zra.*")]
+  ds_browser_preferences_json[("browser-preferences.json")]
+  ds_chroma_vector_index[("chroma vector index")]
+  ds_chunk_files__chunks_tables_images__jsonl_[("chunk files (chunks/tables/images .jsonl)")]
+  ds_client_sessions_sqlite3[("client-sessions.sqlite3")]
+  ds_clients_json[("clients.json")]
+  ds_endpoint_json[("endpoint.json")]
+  ds_langgraph_sqlite3[("langgraph.sqlite3")]
+  ds_literature_search_v2_sqlite3[("literature_search_v2.sqlite3")]
+  ds_metadata_sqlite3[("metadata.sqlite3")]
+  ds_pairing_json[("pairing.json")]
+  ds_research_sqlite3[("research.sqlite3")]
+  ds_scoped_full_text_indexes[("scoped full-text indexes")]
+  ds_settings_json[("settings.json")]
+  ds_sources_sqlite3[("sources.sqlite3")]
+  dom_service -->|read| ds_OS_keychain
+  dom_plugin ==>|write| ds_Zotero_library_database
+  dom_plugin ==>|write| ds_Zotero_prefs_extensions_zra__
+  dom_service -->|read| ds_browser_preferences_json
+  dom_corpus -->|read| ds_chroma_vector_index
+  dom_catalogue -->|read| ds_chunk_files__chunks_tables_images__jsonl_
+  dom_corpus -->|read| ds_chunk_files__chunks_tables_images__jsonl_
+  dom_parsing ==>|write| ds_chunk_files__chunks_tables_images__jsonl_
+  dom_clients ==>|write| ds_client_sessions_sqlite3
+  dom_clients ==>|write| ds_clients_json
+  dom_online -->|read| ds_endpoint_json
+  dom_plugin -->|read| ds_endpoint_json
+  dom_service ==>|write| ds_endpoint_json
+  dom_tools -->|read| ds_endpoint_json
+  dom_agent -->|read| ds_langgraph_sqlite3
+  dom_legacy -->|read| ds_langgraph_sqlite3
+  dom_plugin -->|read| ds_langgraph_sqlite3
+  dom_service -->|read| ds_langgraph_sqlite3
+  dom_agent ==>|write| ds_literature_search_v2_sqlite3
+  dom_agent -->|read| ds_metadata_sqlite3
+  dom_catalogue ==>|write| ds_metadata_sqlite3
+  dom_corpus ==>|write| ds_metadata_sqlite3
+  dom_online -->|read| ds_pairing_json
+  dom_plugin -->|read| ds_pairing_json
+  dom_service ==>|write| ds_pairing_json
+  dom_tools -->|read| ds_pairing_json
+  dom_agent ==>|write| ds_research_sqlite3
+  dom_clients ==>|write| ds_research_sqlite3
+  dom_corpus -->|read| ds_research_sqlite3
+  dom_legacy -->|read| ds_research_sqlite3
+  dom_online ==>|write| ds_research_sqlite3
+  dom_service -->|read| ds_research_sqlite3
+  dom_agent -->|read| ds_scoped_full_text_indexes
+  dom_catalogue -->|read| ds_scoped_full_text_indexes
+  dom_service -->|read| ds_settings_json
+  dom_catalogue ==>|write| ds_sources_sqlite3
+  dom_corpus -->|read| ds_sources_sqlite3
+  dom_ocr ==>|write| ds_sources_sqlite3
+  dom_service ==>|write| ds_sources_sqlite3
+  %% thick arrow = at least one module in the domain writes; thin = read only

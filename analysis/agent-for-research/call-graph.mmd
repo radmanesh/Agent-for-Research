@@ -1,0 +1,55 @@
+graph TD
+  dom_plugin["Zotero plugin UI"]:::entry
+  dom_service["Local service and profile runtime"]:::entry
+  dom_catalogue["Source catalogue and staged indexing"]
+  dom_parsing["PDF parsing and chunking"]:::entry
+  dom_corpus["Vector and metadata corpus"]:::entry
+  dom_agent["Research agent core"]
+  dom_online["Online search and browser bridge"]:::entry
+  dom_clients["External agent clients"]
+  dom_tools["Tool contract, MCP and CLI"]:::entry
+  dom_ocr["OCR enhancement (optional)"]
+  dom_legacy["Standalone legacy engine"]:::entry
+  dom_build["Build and release"]:::entry
+  dom_catalogue -->|17| dom_parsing
+  dom_legacy -->|14| dom_agent
+  dom_agent -->|8| dom_legacy
+  dom_service -->|8| dom_catalogue
+  dom_catalogue -->|8| dom_agent
+  dom_service -->|8| dom_agent
+  dom_agent -->|7| dom_corpus
+  dom_agent -->|7| dom_online
+  dom_service -->|7| dom_clients
+  dom_tools -->|6| dom_service
+  dom_ocr -->|6| dom_service
+  dom_ocr -->|6| dom_catalogue
+  dom_service -->|5| dom_online
+  dom_online -->|5| dom_service
+  dom_catalogue -->|5| dom_corpus
+  dom_catalogue -->|4| dom_service
+  dom_catalogue -->|4| dom_ocr
+  dom_build -->|4| dom_online
+  dom_build -->|4| dom_service
+  dom_online -->|3| dom_agent
+  dom_clients -->|3| dom_service
+  dom_clients -.->|3| dom_tools
+  dom_tools -->|3| dom_clients
+  dom_service -->|3| dom_corpus
+  dom_plugin -.->|3| dom_service
+  dom_build -.->|3| dom_plugin
+  dom_corpus -->|2| dom_parsing
+  dom_service -->|2| dom_tools
+  dom_clients -->|2| dom_tools
+  dom_clients -->|2| dom_agent
+  dom_clients -->|2| dom_catalogue
+  dom_ocr -->|2| dom_parsing
+  dom_tools -->|2| dom_catalogue
+  dom_service -->|2| dom_legacy
+  dom_build -.->|2| dom_service
+  dom_corpus -.->|1| dom_service
+  dom_agent -->|1| dom_catalogue
+  dom_legacy -->|1| dom_parsing
+  dom_agent -.->|1| dom_service
+  dom_legacy -->|1| dom_online
+  classDef entry stroke-width:3px
+  %% solid = imports, dotted = cross-process dispatch; number = module-level edges; thick border = holds an entry point

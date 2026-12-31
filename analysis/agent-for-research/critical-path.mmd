@@ -1,0 +1,13 @@
+flowchart TD
+  %% Ask a question about papers in the library (Researcher working in Zotero). No telemetry was available, so no timings are shown.
+  S0["1. Open the chat pane and pick the papers to ask about<br/><small>bootstrap.js, controller.js, paper-picker.js, chat-view.js</small>"]
+  S1["2. The plugin finds the local service and sends the question<br/><small>controller.js, endpoint.json, pairing.json, api.py</small>"]
+  S0 --> S1
+  S2["3. The service starts a research task for this Zotero profile<br/><small>api.py, runtime.py, service.py, research.sqlite3</small>"]
+  S1 --> S2
+  S3["4. The agent searches the indexed papers and reranks passages<br/><small>agent.py, library.py, retrieval.py, rerank.py, chroma vector index, metadata.sqlite3</small>"]
+  S2 --> S3
+  S4["5. Evidence is recorded and the answer is written with citations<br/><small>records.py, paper_evidence.py, delivery.py, citation_presentation.py</small>"]
+  S3 --> S4
+  S5["6. The answer streams back into the chat pane<br/><small>streaming.py, api.py, chat-view.js, chat-presentation.js</small>"]
+  S4 --> S5
