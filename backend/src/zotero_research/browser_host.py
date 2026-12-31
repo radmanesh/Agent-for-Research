@@ -8,6 +8,7 @@ import time
 import logging
 from logging.handlers import RotatingFileHandler
 import httpx
+from .backend_proof import PROOF_PATH, new_nonce, proves_backend
 from .paths import home
 
 MAX_FRAME = 4 * 1024 * 1024
@@ -70,13 +71,28 @@ def main():
         port = endpoint["port"]
         if type(port) is not int or not 1 <= port <= 65535:
             raise ValueError()
+        # endpoint.json may be stale: the peer must prove it holds the pairing
+        # token before any request carries that token. This client has no
+        # default headers, so the challenge itself is unauthenticated.
+        nonce = new_nonce()
+        with httpx.Client(
+            trust_env=False, follow_redirects=False, timeout=httpx.Timeout(5, connect=3)
+        ) as probe:
+            proof = probe.get(
+                f"http://127.0.0.1:{port}" + PROOF_PATH, params={"nonce": nonce}
+            )
+        if not proves_backend(proof, token, port, nonce):
+            raise ValueError()
     except Exception:
         send({"error": "请先启动 Zotero 的研究运行组件"})
         return
+    # No default Authorization header: call() adds it per request, and only
+    # after the peer has proven itself again. Connections are not reused, so a
+    # process that takes over the port mid-session must never get the token.
     with httpx.Client(
         base_url=f"http://127.0.0.1:{port}",
         trust_env=False,
-        headers={"Authorization": "Bearer " + token},
+        follow_redirects=False,
         # Cold index initialization can briefly stall the local service. Give
         # its heartbeat a longer read budget without replaying tab commands.
         # Fresh loopback connections also avoid an expired server keep-alive
@@ -88,7 +104,15 @@ def main():
         def call(path, payload):
             started = time.monotonic()
             try:
-                response = client.post("/v1/browser/" + path, json=payload)
+                nonce = new_nonce()
+                proof = client.get(PROOF_PATH, params={"nonce": nonce})
+                if not proves_backend(proof, token, port, nonce):
+                    raise ConnectionError("backend_not_proven")
+                response = client.post(
+                    "/v1/browser/" + path,
+                    json=payload,
+                    headers={"Authorization": "Bearer " + token},
+                )
                 response.raise_for_status()
                 return response.json()
             except Exception as exc:

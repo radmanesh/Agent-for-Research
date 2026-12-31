@@ -1,5 +1,6 @@
 const fs = require('fs'),
   vm = require('vm'),
+  crypto = require('node:crypto'),
   assert = require('node:assert/strict');
 const source = fs.readFileSync(
   require('path').join(__dirname, '../plugin/controller.js'),
@@ -19,7 +20,22 @@ async function check({
     setTimeout: (fn) => setTimeout(fn, 10),
     clearTimeout,
     setInterval: () => ++timers,
+    crypto: crypto.webcrypto,
+    TextEncoder,
+    Uint8Array,
     fetch: async (url, options) => {
+      if (url.includes('/v1/proof?nonce=')) {
+        // Each request proves the backend first, without the token.
+        assert.equal(options.headers, undefined);
+        const proof = crypto
+          .createHmac('sha256', 'synthetic')
+          .update(
+            'zotero-research-agent/backend-proof/v1\n23951\n' +
+              url.split('=')[1]
+          )
+          .digest('hex');
+        return { ok: true, json: async () => ({ proof }) };
+      }
       requests.push(url.split('/').at(-1));
       const wait = warmed ? 0 : 65;
       await new Promise((resolve, reject) => {

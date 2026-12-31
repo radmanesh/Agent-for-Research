@@ -4,12 +4,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from html import escape
 from html.parser import HTMLParser
+import hmac
 import json
+import os
 from pathlib import Path
 import re
+import secrets
+import tempfile
 import threading
 import time
 from typing import Any
+from urllib.parse import parse_qsl, quote, urlencode
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -1095,7 +1100,257 @@ class ChatWorkspace:
         )
 
 
-def create_app(service=None):
+AUTH_MARKER_HEADER = "x-thesis-research-ui"
+AUTH_QUERY = "token"
+READY_PATH = "/workspace/ready"
+LAUNCH_PAGE = "open.html"
+
+
+def _refresh_page(target: str) -> bytes:
+    href = escape(target, quote=True)
+    return (
+        '<!doctype html><meta charset="utf-8">'
+        '<meta name="referrer" content="no-referrer">'
+        f'<meta http-equiv="refresh" content="0;url={href}">'
+        f'<a href="{href}" rel="noreferrer">Open the research workspace</a>'
+    ).encode()
+
+
+def write_launch_page(url: str, directory: str | os.PathLike | None = None) -> Path:
+    """Write the single-use link into an owner-only file instead of argv or a terminal.
+
+    The browser is pointed at this file, so the secret never appears in a process
+    list. The file is created 0600 (never briefly wider) inside a 0700 directory.
+    """
+    if directory is None:
+        directory = tempfile.mkdtemp(prefix="thesis-research-ui-")  # 0700
+    directory = Path(directory)
+    if os.name == "posix":
+        info = os.lstat(directory)
+        if info.st_uid != os.getuid() or info.st_mode & 0o170077 != 0o040000:
+            raise PermissionError("launch directory must be a private 0700 directory")
+    page = directory / LAUNCH_PAGE
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(page, flags, 0o600), "wb") as handle:
+        handle.write(_refresh_page(url))
+    return page
+
+
+def remove_launch_page(page: str | os.PathLike) -> None:
+    """Best effort: the link inside is dead after redemption anyway."""
+    page = Path(page)
+    for remove, target in ((os.unlink, page), (os.rmdir, page.parent)):
+        try:
+            remove(target)
+        except OSError:
+            pass
+
+
+def _same(left: str, right: str) -> bool:
+    return hmac.compare_digest(left.encode(), right.encode())
+
+
+class LocalAuthMiddleware:
+    """Loopback-only gate for the developer UI: Host, Origin and per-launch secrets.
+
+    Three separate secrets: ``bootstrap`` travels once in the launch URL and dies on
+    first redemption; the session secret is minted here, lives only in the cookie and
+    is never printed; ``bearer`` (optional, environment-only) authorises nothing but
+    the launcher's ``GET READY_PATH`` readiness probe. Pure ASGI so it also covers
+    websocket scopes and mounted sub-apps (Gradio).
+    """
+
+    def __init__(
+        self,
+        app,
+        bootstrap: str,
+        port: int = 7860,
+        bearer: str | None = None,
+        on_redeem=None,
+    ):
+        self.app = app
+        self.bootstrap: str | None = bootstrap
+        self.bearer = bearer or None
+        self.on_redeem = on_redeem
+        self.session = secrets.token_urlsafe(32)
+        # Cookies are scoped by host, not by port: the browser sends this cookie to
+        # every service on 127.0.0.1, so the name carries the port to avoid clashes
+        # between launches on different ports. The Host check does NOT protect the
+        # value from a local attacker; what protects it is that it exists only in
+        # this process and in the browser's cookie store (HttpOnly), never in a URL,
+        # a file, the environment or any output. Another loopback service the
+        # browser visits would receive it, and it dies with this process.
+        self.cookie = f"thesis_research_ui_{port}"
+        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            self.hosts |= {"127.0.0.1", "localhost"}
+
+    def _probe(self, scope, headers: dict[str, str]) -> bool:
+        return bool(
+            self.bearer
+            and scope["type"] == "http"
+            and scope.get("method") == "GET"
+            and scope.get("path") == READY_PATH
+            and _same(headers.get("authorization", ""), "Bearer " + self.bearer)
+        )
+
+    def _authorized(self, headers: dict[str, str]) -> bool:
+        for part in headers.get("cookie", "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == self.cookie and _same(value, self.session):
+                return True
+        return False
+
+    def _redeem(self, supplied: list[str]) -> bool:
+        """Single use: no await between the compare and the invalidation."""
+        if (
+            self.bootstrap is None
+            or len(supplied) != 1
+            or not _same(supplied[0], self.bootstrap)
+        ):
+            return False
+        self.bootstrap = None
+        if self.on_redeem:
+            try:
+                self.on_redeem()
+            except Exception:
+                pass
+        return True
+
+    @staticmethod
+    def _safe_path(path: str) -> str:
+        if (
+            not path.startswith("/")
+            or path.startswith("//")
+            or any(char in path for char in "\\\r\n")
+        ):
+            return "/"
+        return quote(path, safe="/")
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in {"http", "websocket"}:
+            return await self.app(scope, receive, send)
+        headers: dict[str, str] = {}
+        for key, value in scope.get("headers", []):
+            name = key.decode("latin-1").lower()
+            text = value.decode("latin-1")
+            # Duplicate Host/Origin/Authorization headers are ambiguous: keep both so they fail.
+            headers[name] = f"{headers[name]}; {text}" if name in headers else text
+        host = headers.get("host", "").lower()
+        origin = headers.get("origin")
+        if host not in self.hosts or (
+            origin is not None and origin.lower() != "http://" + host
+        ):
+            return await self._reject(scope, send, 403, "不接受此来源")
+        if self._probe(scope, headers):
+            # Answered here: the probe secret never reaches a route.
+            return await self._respond(
+                send, 200, b'{"ready":true}', [(b"content-type", b"application/json")]
+            )
+        if self._authorized(headers):
+            return await self.app(scope, receive, send)
+        query = parse_qsl(
+            scope.get("query_string", b"").decode("latin-1"), keep_blank_values=True
+        )
+        supplied = [value for name, value in query if name == AUTH_QUERY]
+        if (
+            scope["type"] == "http"
+            and scope.get("method") == "GET"
+            and self._redeem(supplied)
+        ):
+            rest = urlencode([(n, v) for n, v in query if n != AUTH_QUERY])
+            location = self._safe_path(scope.get("path", "/")) + (
+                "?" + rest if rest else ""
+            )
+            # 200 + refresh, not a redirect: the request may come from the file://
+            # launch page, and a SameSite=Strict cookie is not sent on the request
+            # that follows a cross-site redirect. The refresh starts from this origin.
+            return await self._respond(
+                send,
+                200,
+                _refresh_page(location),
+                [
+                    (b"content-type", b"text/html; charset=utf-8"),
+                    (
+                        b"set-cookie",
+                        f"{self.cookie}={self.session}; Path=/; HttpOnly; SameSite=Strict".encode(),
+                    ),
+                    (b"referrer-policy", b"no-referrer"),
+                ],
+            )
+        await self._reject(
+            scope,
+            send,
+            401,
+            "需要本次启动的一次性入口；用过即失效，请重新启动后打开新的入口文件。"
+            " Open the single-use launch page shown at start; restart for a fresh one.",
+        )
+
+    async def _reject(self, scope, send, status: int, detail: str):
+        if scope["type"] == "websocket":
+            return await send({"type": "websocket.close", "code": 1008})
+        await self._respond(
+            send,
+            status,
+            json.dumps({"detail": detail}, ensure_ascii=False).encode(),
+            [(b"content-type", b"application/json; charset=utf-8")],
+        )
+
+    async def _respond(self, send, status: int, body: bytes, headers: list):
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status,
+                "headers": [
+                    *headers,
+                    (b"content-length", str(len(body)).encode()),
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff"),
+                    (AUTH_MARKER_HEADER.encode(), b"1"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+
+def new_auth_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def install_local_auth(
+    app,
+    token: str | None = None,
+    port: int = 7860,
+    bearer: str | None = None,
+    on_redeem=None,
+) -> str:
+    """Put the gate in front of every route of ``app``; never runs without secrets.
+
+    ``token`` is the single-use bootstrap secret for the launch URL (returned);
+    ``bearer`` only unlocks ``GET READY_PATH`` and must never be put in a URL or
+    printed; ``on_redeem`` runs once when the bootstrap secret is spent.
+    """
+    token = token or new_auth_token()
+    if bearer and hmac.compare_digest(bearer.encode(), token.encode()):
+        raise ValueError("bootstrap and bearer secrets must differ")
+    app.add_middleware(
+        LocalAuthMiddleware,
+        bootstrap=token,
+        port=port,
+        bearer=bearer,
+        on_redeem=on_redeem,
+    )
+    return token
+
+
+def create_app(
+    service=None,
+    *,
+    token: str | None = None,
+    port: int = 7860,
+    bearer: str | None = None,
+    on_redeem=None,
+):
     import gradio as gr  # Optional developer UI, never imported by the plugin service.
     from .service import ResearchService
     from .debug_ui import APP_CSS, build_app
@@ -1103,6 +1358,7 @@ def create_app(service=None):
     service = service or ResearchService()
     chat = ChatWorkspace(service)
     app = FastAPI()
+    install_local_auth(app, token, port, bearer, on_redeem)
     api = "/workspace"
 
     @app.get(api + "/assets/{name}")

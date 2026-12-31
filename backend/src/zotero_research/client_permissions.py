@@ -158,16 +158,12 @@ class TurnPermissions:
                 once
                 and ids.count(once) == 1
                 and action
+                # A host name, path or query written by the model can carry
+                # library text to that host. Always show that to the user.
+                and not action.chosen_host
                 and (
                     self.mode == "full"
-                    or action.scope[0]
-                    in {
-                        "search",
-                        "WebFetch",
-                        "web_fetch",
-                        "read_url_content",
-                        "process_status",
-                    }
+                    or action.scope[0] in {"search", "process_status"}
                 )
             ):
                 return once

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -10,6 +11,7 @@ function fixture({
   downloadFails = false
 } = {}) {
   let now = 0,
+    proven = false,
     stopping = false;
   const events = [];
   const health = () => ({
@@ -25,10 +27,30 @@ function fixture({
     AbortController,
     setTimeout,
     clearTimeout,
+    crypto: crypto.webcrypto,
+    TextEncoder,
+    Uint8Array,
     fetch: async (url, options) => {
+      if (stopping && !url.endsWith('/update/prepare'))
+        throw Error('old service stopped');
+      if (url.includes('/v1/proof?nonce=')) {
+        // The challenge precedes the token and must never carry it.
+        assert.equal(options.headers, undefined);
+        const proof = crypto
+          .createHmac('sha256', 'synthetic')
+          .update(
+            'zotero-research-agent/backend-proof/v1\n23951\n' +
+              url.split('=')[1]
+          )
+          .digest('hex');
+        proven = true;
+        return { ok: true, json: async () => ({ proof }) };
+      }
       assert.equal(options.headers.Authorization, 'Bearer synthetic');
+      // Each request with the token directly follows its own proof.
+      assert.equal(proven, true);
+      proven = false;
       if (url.endsWith('/health')) {
-        if (stopping) throw Error('old service stopped');
         return { ok: true, json: async () => health() };
       }
       assert.ok(url.endsWith('/update/prepare'));

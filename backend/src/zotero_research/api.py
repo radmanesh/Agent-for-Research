@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.background import BackgroundTask
 
 from . import VERSION, PROTOCOL, SERVICE_ID
+from .backend_proof import NONCE, PROOF_PATH, backend_proof
 from .paths import profile
 from .upgrade import UpgradeGate, UpgradeMiddleware, UpgradeRejected
 
@@ -109,6 +110,26 @@ def create_app(token, runtime_factory=None, shutdown=None):
             origin and origin not in {"null", "chrome://zotero", "chrome://zra"}
         ):
             return JSONResponse({"detail": "不接受此来源"}, status_code=403)
+        if request.method == "GET" and request.url.path == PROOF_PATH:
+            # Server authentication for clients that found this port through a
+            # possibly stale endpoint.json: they send no bearer token until
+            # this answer verifies. Deliberately before the token check, and
+            # answered here so it never counts as activity in the upgrade gate.
+            # The port comes from the listening socket, never from the request.
+            server = request.scope.get("server")
+            port = server[1] if server else None
+            nonce = request.query_params.get("nonce", "")
+            if type(port) is not int:
+                return JSONResponse({"detail": "proof_unavailable"}, status_code=503)
+            if not NONCE.fullmatch(nonce):
+                return JSONResponse({"detail": "invalid_nonce"}, status_code=422)
+            return JSONResponse(
+                {"proof": backend_proof(token, port, nonce)},
+                headers={
+                    "Cache-Control": "no-store",
+                    "X-Content-Type-Options": "nosniff",
+                },
+            )
         if not hmac.compare_digest(
             request.headers.get("authorization", ""), "Bearer " + token
         ):

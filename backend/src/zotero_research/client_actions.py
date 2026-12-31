@@ -13,6 +13,9 @@ class Action:
     target: str
     note: str
     scope: tuple[str, ...]
+    # The model chose the host this contacts. Its name, path or query can carry
+    # text read from a paper, so it is never approved without the user.
+    chosen_host: bool = False
 
 
 # Use the complete operation and a narrow literal grammar. Shell prefixes, titles
@@ -184,6 +187,7 @@ def _page(url: str, via: str, *, fetch: bool = False) -> Action | None:
             url,
             "本轮仅限该网站同一文献路径下的页面。",
             (via, parts.netloc.lower(), prefix),
+            True,
         )
     if parts.path not in ("", "/") and not _SEARCH_ENDPOINT.search(parts.path):
         return None
@@ -193,6 +197,7 @@ def _page(url: str, via: str, *, fetch: bool = False) -> Action | None:
         label + url.split("?", 1)[0] + " · " + " / ".join(terms),
         "本轮仅限该网站的同一检索入口。检索词和页码可以变化。",
         (via, parts.netloc.lower(), parts.path, *sorted(filters)),
+        True,
     )
 
 
@@ -216,6 +221,7 @@ def _headers(urls: list[str]) -> Action | None:
         f"https://{host} × {len(urls)}",
         "本轮仅允许向该网站查询响应头，不跟随跳转。",
         ("head", host),
+        True,
     )
 
 
@@ -345,6 +351,7 @@ def origin_action(server: str, tool: str, meta: dict) -> Action | None:
         url,
         "仅本轮复用该网站的访问请求。网页脚本和其他操作单独确认。",
         ("origin", server, tool, url),
+        True,
     )
 
 

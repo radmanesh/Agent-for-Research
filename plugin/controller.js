@@ -589,6 +589,79 @@ var ZRA = {
     }
     this.refreshStatus();
   },
+  async proveBackend(base, token, signal) {
+    // endpoint.json can outlive the backend, and a backend can die while its
+    // port is cached, so another local process may own this port. The peer
+    // must prove it holds the pairing token (HMAC over a fresh nonce and the
+    // dialed port) immediately before every request that carries the token.
+    // A proof is never reused for a later request.
+    const win = Zotero.getMainWindow();
+    const port = base.slice(base.lastIndexOf(':') + 1);
+    const hex = (bytes) =>
+      Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const nonce = hex(win.crypto.getRandomValues(new win.Uint8Array(32)));
+    const encoder = new win.TextEncoder();
+    const key = await win.crypto.subtle.importKey(
+      'raw',
+      encoder.encode(token),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const challenge = await win.fetch(base + '/v1/proof?nonce=' + nonce, {
+      credentials: 'omit',
+      redirect: 'error',
+      signal
+    });
+    if (challenge.status === 401 || challenge.status === 404) {
+      // A runtime that predates this handshake answers 401 (its token check
+      // runs before routing). It cannot be proven, so it is never sent the
+      // token, which also rules out the authenticated upgrade handover.
+      const outdated = Error(
+        zraT(
+          '新版运行组件已准备好。旧版后台不支持自动退出，请完成任务后重启电脑，再打开 Zotero。聊天和索引会保留。'
+        )
+      );
+      outdated.code = 'backend_outdated';
+      throw outdated;
+    }
+    const proof = challenge.ok ? (await challenge.json())?.proof : null;
+    if (
+      typeof proof !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(proof) ||
+      !(await win.crypto.subtle.verify(
+        'HMAC',
+        key,
+        win.Uint8Array.from(proof.match(/../g), (pair) => parseInt(pair, 16)),
+        encoder.encode(
+          'zotero-research-agent/backend-proof/v1\n' + port + '\n' + nonce
+        )
+      ))
+    )
+      throw Error(zraT('本地组件连接失败。'));
+  },
+  forgetBackend(base, error) {
+    // An aborted or timed-out challenge says nothing about who owns the port,
+    // and no request leaves without its own proof, so only a refused
+    // connection, a wrong proof or an outdated runtime drops the connection.
+    if (error?.name !== 'AbortError' && (!base || this.base === base)) {
+      this.base = null;
+      this.token = null;
+    }
+  },
+  async provenBackend(signal) {
+    // The cached connection, proven for the single request that follows.
+    const base = this.base,
+      token = this.token;
+    if (!base || !token) throw new Error(zraT('请先连接本地运行组件。'));
+    try {
+      await this.proveBackend(base, token, signal);
+    } catch (e) {
+      this.forgetBackend(base, e);
+      throw e;
+    }
+    return { base, token };
+  },
   async readBackend() {
     const endpoint = await IOUtils.readJSON(this.homeFile('endpoint.json'));
     const pairing = await IOUtils.readJSON(this.homeFile('pairing.json'));
@@ -607,6 +680,7 @@ var ZRA = {
       controller = new win.AbortController();
     const timer = win.setTimeout(() => controller.abort(), 3500);
     try {
+      await this.proveBackend(base, pairing.token, controller.signal);
       const response = await win.fetch(base + '/v1/health', {
         headers: { Authorization: 'Bearer ' + pairing.token },
         signal: controller.signal
@@ -630,7 +704,13 @@ var ZRA = {
     }
   },
   async probeBackend() {
-    const connection = await this.readBackend();
+    let connection;
+    try {
+      connection = await this.readBackend();
+    } catch (e) {
+      this.forgetBackend(null, e);
+      throw e;
+    }
     const actual = connection.health.version;
     if (actual !== ZRARuntime.version) {
       this.base = null;
@@ -669,6 +749,10 @@ var ZRA = {
         if (first.code === 'backend_upgrade') await ZRARuntime.upgrade(this);
         else await ZRARuntime.start(this);
         const deadline = Date.now() + 60000;
+        // If the port is held by an outdated runtime, the launch above exits
+        // on the runtime lock and nothing changes. If it was some other
+        // process, the new runtime rewrites endpoint.json within this grace.
+        const outdatedDeadline = Date.now() + 15000;
         for (;;) {
           if (this.destroyed) return false;
           try {
@@ -676,6 +760,8 @@ var ZRA = {
             break;
           } catch (e) {
             if (e.code === 'unsupported_backend') throw e;
+            if (e.code === 'backend_outdated' && Date.now() >= outdatedDeadline)
+              throw e;
             if (Date.now() >= deadline)
               throw Error(
                 zraT(
@@ -807,12 +893,11 @@ var ZRA = {
     return '/v1/' + this.namespace + p;
   },
   async api(path, method = 'GET', body, signal) {
-    if (!this.base || !this.token)
-      throw new Error(zraT('请先连接本地运行组件。'));
-    const response = await Zotero.getMainWindow().fetch(this.base + path, {
+    const { base, token } = await this.provenBackend(signal);
+    const response = await Zotero.getMainWindow().fetch(base + path, {
       method,
       headers: {
-        Authorization: 'Bearer ' + this.token,
+        Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json'
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -2331,11 +2416,12 @@ var ZRA = {
     const controller = new (Zotero.getMainWindow().AbortController)();
     this.streams.set(tid, controller);
     try {
+      // Proven once, immediately before the long-lived stream is opened.
+      const { base, token } = await this.provenBackend(controller.signal);
       const response = await Zotero.getMainWindow().fetch(
-        this.base +
-          this.path('/conversations/' + cid + '/tasks/' + tid + '/events'),
+        base + this.path('/conversations/' + cid + '/tasks/' + tid + '/events'),
         {
-          headers: { Authorization: 'Bearer ' + this.token },
+          headers: { Authorization: 'Bearer ' + token },
           signal: controller.signal
         }
       );

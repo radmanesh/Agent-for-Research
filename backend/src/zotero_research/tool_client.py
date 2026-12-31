@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 
 from . import PROTOCOL, SERVICE_ID
+from .backend_proof import PROOF_PATH, new_nonce, proves_backend
 from .paths import home, validate_namespace
 from .tool_contracts import validate_arguments
 
@@ -91,6 +92,21 @@ class ToolClient:
             async with httpx.AsyncClient(
                 timeout=30, trust_env=False, follow_redirects=False
             ) as client:
+                # endpoint.json may be stale: the peer must prove it holds the
+                # pairing token before the token is sent to it.
+                nonce = new_nonce()
+                port = int(url.rsplit(":", 1)[1])
+                proof = await client.get(url + PROOF_PATH, params={"nonce": nonce})
+                if proof.status_code in (401, 404):
+                    # A runtime that predates the proof route answers 401 (its
+                    # token check runs before routing). It is not sent the
+                    # token; it has to be replaced first.
+                    raise BackendUnavailable(
+                        "backend_update_required: the running local runtime is outdated; "
+                        "finish your tasks, restart the computer and reopen Zotero to update it"
+                    )
+                if not proves_backend(proof, token, port, nonce):
+                    raise httpx.HTTPError("backend_not_proven")
                 response = await client.request(
                     "GET" if arguments is None else "POST",
                     url + path,

@@ -81,9 +81,10 @@ def test_refusal_precedes_automatic_origin_grants_and_does_not_cross_sites(tmp_p
     assert request()["action"] == "cancel"
     assert (
         request(tool_params={"origin": "https://other.example.org"})["action"]
-        == "accept"
+        == "decline"
     )
-    assert len(seen) == 1
+    # The other site is a new question, not a replay of the refusal.
+    assert len(seen) == 2
 
 
 @pytest.mark.parametrize(

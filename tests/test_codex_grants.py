@@ -81,18 +81,13 @@ def test_display_data_cannot_supply_missing_identity(mode, kind, missing):
 
 @pytest.mark.parametrize("kind", ["browser_auth", "mcp_tool_call"])
 @pytest.mark.parametrize("environment", [None, "local"])
-def test_verified_origin_gets_one_shot_only_in_full(kind, environment):
+def test_verified_origin_asks_in_full_and_auto(kind, environment):
     msg = origin_request(codex_approval_kind=kind)
     msg["params"]["environmentId"] = environment
-
-    def unexpected(_):
-        pytest.fail("verified origin requires no further prompt in full mode")
-
-    assert codex_request(msg, unexpected, {}, TurnPermissions("full")) == {
-        "result": {"action": "accept"}
-    }
-    result, _ = answer(msg, "reject", mode="auto")
-    assert result == {"action": "decline"}
+    # The model chose the host, so its name can carry library text.
+    for mode in ("full", "auto"):
+        result, _ = answer(msg, "reject", mode=mode)
+        assert result == {"action": "decline"}
 
 
 @pytest.mark.parametrize("environment", [None, "local", "remote", "", False])
@@ -118,7 +113,8 @@ def test_local_environment_alias_applies_to_all_supported_approvals(environment,
         return {"option": "reject"}
 
     response = codex_request(msg, ask, {}, TurnPermissions("full"))["result"]
-    assert bool(seen) is (environment not in (None, "local"))
+    # A host the model chose always asks. Only the library read is automatic.
+    assert bool(seen) is (kind != "library" or environment not in (None, "local"))
     key = "decision" if kind == "command" else "action"
     assert response[key] == ("decline" if seen else "accept")
 
