@@ -498,6 +498,8 @@ var ZRARuntime = {
         this.handover = controller;
         const timer = win.setTimeout(() => controller.abort(), 5000);
         try {
+          // Every request that carries the token proves the peer first.
+          await app.proveBackend(base, token, controller.signal);
           const response = await win.fetch(base + '/v1/update/prepare', {
             method: 'POST',
             headers: {

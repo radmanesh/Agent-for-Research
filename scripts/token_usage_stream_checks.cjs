@@ -49,6 +49,9 @@ vm.runInContext(
 const a = context.ZRA;
 a.conversation = fixture.cid;
 a.base = 'http://127.0.0.1';
+// The backend handshake has its own checks; this script decodes the stream.
+a.token = 'synthetic';
+a.proveBackend = async () => {};
 a.path = (p) => p;
 a.render = () => {};
 a.addProgress = () => {};

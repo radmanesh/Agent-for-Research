@@ -16,6 +16,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from zotero_research import PROTOCOL, SERVICE_ID, VERSION
+from zotero_research.backend_proof import backend_proof
 from zotero_research.cli import connection_config, main
 from zotero_research.paths import atomic_json
 from zotero_research.tool_client import BackendUnavailable, ToolClient
@@ -36,6 +37,18 @@ def loopback_backend(tmp_path, monkeypatch):
             pass
 
         def do_GET(self):
+            if self.path.startswith("/v1/proof?nonce="):
+                assert self.headers.get("Authorization") is None
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                proof = backend_proof(
+                    "fixture-pairing-token",
+                    self.server.server_port,
+                    self.path.split("=", 1)[1],
+                )
+                self.wfile.write(json.dumps({"proof": proof}).encode())
+                return
             if self.headers.get("Authorization") != "Bearer fixture-pairing-token":
                 self.send_error(401)
                 return
@@ -240,8 +253,16 @@ def test_http_redirect_does_not_forward_pairing_token(loopback_backend, monkeypa
     seen = []
     original = httpx.AsyncClient
 
+    proven = True
+
     def redirect(request):
-        seen.append(str(request.url))
+        seen.append(request)
+        if proven and request.url.path == "/v1/proof":
+            assert "authorization" not in request.headers
+            proof = backend_proof(
+                "fixture-pairing-token", request.url.port, request.url.params["nonce"]
+            )
+            return httpx.Response(200, json={"proof": proof})
         return httpx.Response(302, headers={"Location": "https://example.invalid"})
 
     monkeypatch.setattr(
@@ -251,7 +272,20 @@ def test_http_redirect_does_not_forward_pairing_token(loopback_backend, monkeypa
     )
     with pytest.raises(BackendUnavailable, match="backend_request_failed"):
         asyncio.run(ToolClient(root=root).health())
-    assert len(seen) == 1 and seen[0].startswith("http://127.0.0.1:")
+    # One unauthenticated challenge, one authenticated request; the redirect
+    # of the latter is never followed.
+    assert [r.url.path for r in seen] == ["/v1/proof", "/v1/health"]
+    assert all(str(r.url).startswith("http://127.0.0.1:") for r in seen)
+    assert "authorization" not in seen[0].headers
+    assert seen[1].headers["authorization"] == "Bearer fixture-pairing-token"
+    # A peer that redirects the challenge itself never receives the token.
+    seen.clear()
+    proven = False
+    with pytest.raises(BackendUnavailable, match="backend_unreachable"):
+        asyncio.run(ToolClient(root=root).health())
+    assert len(seen) == 1 and str(seen[0].url).startswith("http://127.0.0.1:")
+    assert seen[0].url.path == "/v1/proof"
+    assert "authorization" not in seen[0].headers
 
 
 @pytest.mark.parametrize("command", ["rag", "research", "chunk"])

@@ -113,13 +113,17 @@ def command(client, policy, cmd, ask):
 @pytest.mark.parametrize(
     "template", [CHROME, 'open "<url>"', "Start-Process '<url>'", BATCH]
 )
-def test_only_verified_search_commands_are_automatic_in_full_mode(client, template):
+def test_model_chosen_url_commands_ask_in_every_mode(client, template):
     seen = []
     reject = "no" if client in ("antigravity", "deepseek") else "reject"
     for url in (URL, "https://pubmed.ncbi.nlm.nih.gov/?term=translation", URL):
         # New policy object for each prompt, including a resumed conversation.
         cmd = template.replace("<url>", url)
-        assert command(client, TurnPermissions("full"), cmd, unexpected) == "accept"
+        # SEC-001: a URL the model wrote is shown to the user even in full mode.
+        assert (
+            command(client, TurnPermissions("full"), cmd, choose(reject, []))
+            == "decline"
+        )
         for mode in ("ask", "auto", "full"):
             for suffix in ("", "; echo extra"):
                 if mode == "full" and not suffix:

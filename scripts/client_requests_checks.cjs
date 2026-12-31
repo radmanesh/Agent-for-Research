@@ -261,6 +261,8 @@ function question(id) {
   app.api = realApi;
   app.base = 'http://127.0.0.1';
   app.token = 'test';
+  // The backend handshake has its own checks; this script is about requests.
+  app.proveBackend = async () => {};
   let status;
   const main = {
     AbortController,
