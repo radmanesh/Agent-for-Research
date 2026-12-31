@@ -1,0 +1,81 @@
+graph TD
+  subgraph Clients["User-facing clients"]
+    PLUGIN["D1 Zotero plugin UI"]
+    EXT["D7b Browser extension MV3"]
+    CLI["D9 CLI agent-for-research"]
+    MCP["D9 MCP stdio server"]
+    LEGACY["D11 Standalone CLIs and Gradio 7860"]
+  end
+  subgraph Backend["Local backend process 127.0.0.1"]
+    API["D2 FastAPI service and ProfileRuntime"]
+    TOOLS["D9 Research tools contract"]
+    SRC["D3 Sources and staged indexing"]
+    AGENT["D6 Research agent core"]
+    ONLINE["D7a Online routing and browser bridge"]
+    EXTCLI["D8 External agent client adapters"]
+    OCR["D10 OCR enhancement"]
+  end
+  subgraph Libs["Shared libraries"]
+    CHUNK["D4 rag_chunking"]
+    RAG["D5 thesis_rag corpus"]
+    CORE["research_core transport"]
+  end
+  subgraph Stores["Local data under ZRA_HOME"]
+    DISC["endpoint.json and pairing.json"]
+    SRCDB["sources.sqlite3 and pages cache"]
+    RESDB["research.sqlite3 and langgraph.sqlite3"]
+    CORPUS["Chroma and metadata.sqlite3"]
+    KEYS["OS keychain"]
+  end
+  subgraph External["External services"]
+    LLM["Model and embedding and rerank APIs"]
+    TINY["TinyFish search and fetch"]
+    MINERU["MinerU cloud OCR"]
+    GH["GitHub Releases and HF and npm"]
+    AGENTS["Codex Claude Antigravity DeepSeek CLIs"]
+    WEB["Publisher websites"]
+  end
+  HOST["Native messaging host"]
+  BUILD["D12 Build and quality gates"]
+
+  PLUGIN -->|"HTTP bearer"| API
+  PLUGIN -->|"reads"| DISC
+  PLUGIN -->|"downloads runtime"| GH
+  EXT -->|"stdio frames"| HOST
+  HOST -->|"HTTP v1 browser"| API
+  EXT -->|"reads pages"| WEB
+  CLI -->|"HTTP tools"| API
+  MCP -->|"HTTP tools"| API
+  CLI -->|"passthrough"| LEGACY
+  API --> TOOLS
+  API --> SRC
+  API --> AGENT
+  API --> ONLINE
+  API --> EXTCLI
+  API -->|"writes"| DISC
+  API --> KEYS
+  TOOLS --> SRC
+  SRC --> CHUNK
+  SRC --> RAG
+  SRC --> OCR
+  SRC --> SRCDB
+  OCR --> CHUNK
+  OCR --> MINERU
+  OCR --> GH
+  AGENT --> RAG
+  AGENT --> RESDB
+  AGENT --> LLM
+  AGENT --> ONLINE
+  AGENT -.->|"lazy import scopes"| SRC
+  ONLINE --> TINY
+  EXTCLI -->|"subprocess stdio"| AGENTS
+  AGENTS -->|"spawn mcp serve"| MCP
+  EXTCLI --> GH
+  RAG --> CHUNK
+  RAG --> CORE
+  RAG --> CORPUS
+  RAG --> LLM
+  LEGACY --> AGENT
+  LEGACY --> RAG
+  BUILD -.-> PLUGIN
+  BUILD -.-> API
